@@ -10,6 +10,8 @@ Endpoints:
   GET  /health   -> liveness check.
 """
 
+import os
+import secrets
 import uuid
 
 from dotenv import load_dotenv
@@ -23,6 +25,7 @@ import scorer
 from signals import llm_signal, statistical_signal
 
 load_dotenv()  # loads .env (GROQ_API_KEY) for the Groq signal
+LOG_TOKEN = os.getenv("LOG_TOKEN", "")
 
 app = Flask(__name__)
 
@@ -222,9 +225,10 @@ def get_content(content_id):
 
 @app.get("/log")
 def log():
-    # In a real system this would be auth-protected; here it's for grading/visibility.
+    supplied = request.headers.get("X-Log-Token") or request.args.get("token", "")
+    if not LOG_TOKEN or not secrets.compare_digest(supplied.encode(), LOG_TOKEN.encode()):
+        return jsonify({"error": "Not authorized."}), 401
     return jsonify({"entries": audit_log.get_log()})
-
 
 if __name__ == "__main__":
     app.run(host="127.0.0.1", port=5000, debug=True)

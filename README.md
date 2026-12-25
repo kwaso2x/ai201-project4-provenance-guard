@@ -32,6 +32,22 @@ The server runs at `http://127.0.0.1:5000`. Open that address in a browser to us
 Test API requests from a **second** terminal (the first one is busy running the server). Signal 2
 needs a valid `GROQ_API_KEY`; if the key is missing or the API fails,
 the system **degrades gracefully** to Signal 1 alone with a capped confidence (`degraded: true`).
+## Web interface
+
+Visiting `/` serves a single-page interface (`static/index.html`): paste text, get a verdict with a human-to-AI scale that shows the uncertain band, see the confidence and transparency label, view both signal scores, and file an appeal from the same page. The page only calls the existing `/submit` and `/appeal` endpoints, and all detection logic stays in the API.
+
+## Deployment (AWS EC2)
+
+Deployed December 2026 on an AWS EC2 instance (Amazon Linux, free plan).
+
+- **Server:** `gunicorn --workers 1 --bind 0.0.0.0:5000 app:app`, run as a `systemd` service (`provenance-guard.service`) so it restarts on failure and survives reboots.
+- **One worker on purpose:** submissions and rate-limit counters live in memory, so multiple workers would each have their own copy and an appeal could fail to find its original submission.
+- **Secrets:** `GROQ_API_KEY` lives in a `.env` file on the server and is never committed.
+- **Network:** a security group controls access (SSH through the EC2 Instance Connect prefix list, port 5000 for the app).
+- **Access to the audit log:** `GET /log` requires a token set in the `LOG_TOKEN` environment variable. *(Delete this line if you haven't added the token check yet.)*
+- **Updating:** `git pull` on the server, then `sudo systemctl restart provenance-guard`.
+
+**Live demo:** `http://YOUR-IP:5000/` *(Add only after you open port 5000 to the public. Remove or update it if the instance is stopped, since the free plan ends in June 2027.)*
 
 ### API endpoints
 
@@ -353,6 +369,7 @@ than pasting blindly. Specific instances:
    confidence gain to the scorer** so a clear verdict reports a coherent number, then re-verified all
    three variants were still reachable.
 
+4. **Web interface and deployment (after the course).** I used an AI assistant to write the front-end page (`static/index.html`) and to walk me through the AWS deployment. I read and tested the page locally and ran the deployment steps myself. The detection signals, scoring, labels, rate limiting, audit log, and appeals are the project code described above.
 ---
 
 
