@@ -355,10 +355,4 @@ than pasting blindly. Specific instances:
 
 ---
 
-## Portfolio walkthrough
 
-> _(Recording link goes here.)_ A short, unpolished ~2-minute tour: start the app, submit a clearly-
-> human and a clearly-AI-style text to show the different labels + confidence scores, file an appeal on
-> one and show it flip to `under_review` in `GET /log`, and talk through the one design decision I'm
-> most proud of — using signal *disagreement* to drive uncertainty so the system doesn't falsely accuse
-> real writers.
