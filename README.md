@@ -28,8 +28,9 @@ pip install -r requirements.txt
 python app.py
 ```
 
-The server runs at `http://127.0.0.1:5000`. Test it from a **second** terminal (the first one is busy
-running the server). Signal 2 needs a valid `GROQ_API_KEY`; if the key is missing or the API fails,
+The server runs at `http://127.0.0.1:5000`. Open that address in a browser to use the web interface.
+Test API requests from a **second** terminal (the first one is busy running the server). Signal 2
+needs a valid `GROQ_API_KEY`; if the key is missing or the API fails,
 the system **degrades gracefully** to Signal 1 alone with a capped confidence (`degraded: true`).
 
 ### API endpoints

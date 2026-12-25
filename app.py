@@ -71,6 +71,9 @@ def _rebuild_content_from_log():
 
 _rebuild_content_from_log()
 
+@app.get("/")
+def index():
+    return app.send_static_file("index.html")
 
 @app.get("/health")
 def health():

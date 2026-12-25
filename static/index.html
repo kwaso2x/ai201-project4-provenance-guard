@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Provenance Guard</title>
+<style>
+  :root {
+    --bg: #f3f5f7; --card: #ffffff; --ink: #16202b; --muted: #5b6773; --rule: #d5dbe1;
+    --human: #2a7f62; --unsure: #a97a12; --ai: #b2432f; --focus: #2457c5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f151b; --card: #171f27; --ink: #e8edf2; --muted: #98a4b0; --rule: #2b3641;
+      --human: #4fc49b; --unsure: #e0b44a; --ai: #ee7d67; --focus: #8fb0ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 680px; margin: 0 auto; padding: 40px 20px 64px; }
+  h1 { font: 600 2rem/1.2 Georgia, "Iowan Old Style", serif; margin: 0 0 8px; }
+  .intro { color: var(--muted); margin: 0 0 28px; max-width: 60ch; }
+  label { display: block; font-weight: 600; margin-bottom: 6px; }
+  textarea {
+    width: 100%; min-height: 170px; padding: 12px; resize: vertical;
+    border: 1px solid var(--rule); border-radius: 6px; background: var(--card);
+    color: var(--ink); font: inherit;
+  }
+  textarea:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--focus); outline-offset: 2px;
+  }
+  .row { display: flex; gap: 16px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+  .hint { color: var(--muted); font-size: 0.9rem; }
+  button {
+    font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--ink); background: var(--ink); color: var(--bg);
+  }
+  button.secondary { background: transparent; color: var(--ink); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .error { color: var(--ai); margin-top: 12px; min-height: 1.5em; }
+  #result { display: none; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--rule); }
+  .verdict { font: 600 1.6rem/1.25 Georgia, "Iowan Old Style", serif; margin: 0 0 18px; }
+  .human .verdict, .human .marker { color: var(--human); }
+  .uncertain .verdict, .uncertain .marker { color: var(--unsure); }
+  .ai .verdict, .ai .marker { color: var(--ai); }
+  .scale { position: relative; height: 14px; border-radius: 7px; background: var(--rule); margin: 8px 0 6px; }
+  .zone {
+    position: absolute; top: 0; bottom: 0; left: 38%; width: 24%;
+    background: var(--unsure); opacity: 0.35;
+  }
+  .marker {
+    position: absolute; top: -5px; width: 4px; height: 24px; margin-left: -2px;
+    background: currentColor; border-radius: 2px;
+  }
+  .ends { display: flex; justify-content: space-between; color: var(--muted); font-size: 0.85rem; }
+  .scalenote { color: var(--muted); font-size: 0.85rem; margin: 4px 0 18px; }
+  .confidence { margin: 0 0 14px; }
+  .labelbox { border-left: 3px solid currentColor; padding: 4px 0 4px 14px; margin: 0 0 18px; }
+  .labelbox p { margin: 0 0 6px; }
+  .labelbox p:first-child { font-weight: 600; }
+  details { margin: 0 0 24px; color: var(--muted); }
+  summary { cursor: pointer; color: var(--ink); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 10px 0 0; }
+  dd { margin: 0; }
+  .appeal { padding-top: 20px; border-top: 1px solid var(--rule); }
+  .appeal h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  .appeal textarea { min-height: 90px; }
+  .done { color: var(--human); margin-top: 12px; }
+  .id { color: var(--muted); font-size: 0.8rem; word-break: break-all; margin-top: 18px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Provenance Guard</h1>
+  <p class="intro">Paste a piece of writing and get an estimate of whether a person or an AI wrote it. The result comes with a confidence level, and you can appeal if it&rsquo;s wrong. It is an automated estimate, never a certainty.</p>
+
+  <label for="text">Text to check</label>
+  <textarea id="text" placeholder="Paste a paragraph or more. Very short text can&rsquo;t be judged reliably."></textarea>
+  <div class="row">
+    <button id="check">Check this text</button>
+    <span class="hint" id="count">0 words</span>
+  </div>
+  <div class="hint" id="short" hidden>Text under 25 words always comes back as unclear.</div>
+  <div class="error" id="error" role="alert"></div>
+
+  <section id="result" aria-live="polite">
+    <p class="verdict" id="verdict"></p>
+    <div class="scale" id="scale" role="img">
+      <div class="zone"></div>
+      <div class="marker" id="marker"></div>
+    </div>
+    <div class="ends"><span>Human</span><span>AI</span></div>
+    <p class="scalenote">The shaded band is where the system won&rsquo;t pick a side.</p>
+    <p class="confidence" id="confidence"></p>
+    <div class="labelbox" id="labelbox"></div>
+    <p class="hint" id="degraded" hidden>The AI judge was unavailable, so this result uses one signal and its confidence is capped.</p>
+    <details>
+      <summary>How this score was made</summary>
+      <dl>
+        <dt>Statistical signal</dt><dd id="stat"></dd>
+        <dt>AI judge</dt><dd id="llm"></dd>
+        <dt>Agreement</dt><dd id="agree"></dd>
+      </dl>
+    </details>
+
+    <div class="appeal">
+      <h2>Think this is wrong?</h2>
+      <p class="hint">Tell us why. A human will review it.</p>
+      <textarea id="reason" aria-label="Reason for appeal"></textarea>
+      <div class="row">
+        <button class="secondary" id="appeal">Submit appeal</button>
+      </div>
+      <div class="error" id="appealError" role="alert"></div>
+      <div class="done" id="appealDone"></div>
+    </div>
+    <div class="id" id="cid"></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentId = null;
+
+const VERDICTS = {
+  human: 'Likely written by a person',
+  ai: 'Likely AI-generated',
+  uncertain: 'Source unclear',
+};
+
+function words(s) { const t = s.trim(); return t ? t.split(/\s+/).length : 0; }
+function num(v) { return typeof v === 'number' ? v.toFixed(2) : 'unavailable'; }
+
+$('text').addEventListener('input', () => {
+  const n = words($('text').value);
+  $('count').textContent = n + (n === 1 ? ' word' : ' words');
+  $('short').hidden = n === 0 || n >= 25;
+});
+
+async function postJSON(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* non-JSON error page */ }
+  if (res.status === 429) throw new Error('Too many requests. Wait a minute, then try again.');
+  if (!res.ok) throw new Error(data.error || 'Something went wrong (error ' + res.status + ').');
+  return data;
+}
+
+function renderLabel(label) {
+  const box = $('labelbox');
+  box.textContent = '';
+  if (!label) return;
+  const lines = [];
+  if (typeof label === 'string') {
+    lines.push(label);
+  } else {
+    for (const [key, value] of Object.entries(label)) {
+      if (typeof value === 'string' && key !== 'variant' && key !== 'confidence_phrase') lines.push(value);
+    }
+    if (typeof label.confidence_phrase === 'string') lines.push(label.confidence_phrase);
+  }
+  for (const line of lines) {
+    const p = document.createElement('p');
+    p.textContent = line;
+    box.appendChild(p);
+  }
+}
+
+function renderResult(d) {
+  currentId = d.content_id;
+  const kind = VERDICTS[d.attribution] ? d.attribution : 'uncertain';
+  const result = $('result');
+  result.className = kind;
+  result.style.display = 'block';
+  $('verdict').textContent = VERDICTS[kind];
+
+  const pAi = typeof d.p_ai === 'number' ? Math.min(Math.max(d.p_ai, 0), 1) : 0.5;
+  $('marker').style.left = (pAi * 100) + '%';
+  $('scale').setAttribute('aria-label', 'Position on the human to AI scale: ' + Math.round(pAi * 100) + ' percent toward AI');
+
+  $('confidence').textContent = 'Confidence in this result: ' + Math.round((d.confidence || 0) * 100) + '%';
+  renderLabel(d.label);
+  $('degraded').hidden = !d.degraded;
+
+  const s = d.signals || {};
+  $('stat').textContent = num(s.statistical && s.statistical.score);
+  $('llm').textContent = num(s.llm_judge && s.llm_judge.score);
+  $('agree').textContent = num(d.agreement);
+
+  $('reason').value = '';
+  $('appealError').textContent = '';
+  $('appealDone').textContent = '';
+  $('appeal').disabled = false;
+  $('cid').textContent = 'Reference ID: ' + d.content_id;
+  result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+$('check').addEventListener('click', async () => {
+  const text = $('text').value.trim();
+  $('error').textContent = '';
+  if (!text) { $('error').textContent = 'Paste some text first.'; return; }
+  $('check').disabled = true;
+  $('check').textContent = 'Checking...';
+  try {
+    renderResult(await postJSON('/submit', { text }));
+  } catch (e) {
+    $('error').textContent = e.message;
+  } finally {
+    $('check').disabled = false;
+    $('check').textContent = 'Check this text';
+  }
+});
+
+$('appeal').addEventListener('click', async () => {
+  const reason = $('reason').value.trim();
+  $('appealError').textContent = '';
+  $('appealDone').textContent = '';
+  if (!reason) { $('appealError').textContent = 'Write a short reason for your appeal.'; return; }
+  $('appeal').disabled = true;
+  try {
+    const d = await postJSON('/appeal', { content_id: currentId, creator_reasoning: reason });
+    $('appealDone').textContent = d.message || 'Appeal received. A person will review it.';
+  } catch (e) {
+    $('appealError').textContent = e.message;
+    $('appeal').disabled = false;
+  }
+});
+</script>
+</body>
+</html>
